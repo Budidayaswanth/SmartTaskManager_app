@@ -10,7 +10,7 @@ class AuthRepository {
   Future<String> login(String username, String password) async {
     final res = await _dio.post(
       ApiConfig.login,
-      data: {'username': username.trim(), 'password': password.trim()},
+      data: {'username': username.trim(), 'password': password},
     );
 
     final body = res.data;
@@ -50,8 +50,8 @@ class AuthRepository {
       ApiConfig.register,
       data: {
         'username': username.trim(),
-        'email': email.trim(),
-        'password': password.trim(),
+        'email': email.trim().toLowerCase(),
+        'password': password,
       },
     );
   }

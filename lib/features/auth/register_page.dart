@@ -20,6 +20,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLoading = ref.watch(authControllerProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
 
     return Scaffold(
       body: Stack(
@@ -142,16 +144,34 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 onPressed: isLoading
                                     ? null
                                     : () async {
+                                        final rawUsername = username.text
+                                            .trim();
+                                        final rawEmail = email.text.trim();
+                                        final rawPassword = password.text;
+
+                                        if (rawUsername.isEmpty ||
+                                            rawEmail.isEmpty ||
+                                            rawPassword.trim().isEmpty) {
+                                          messenger.showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Username, email, and password are required.',
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+
                                         await ref
                                             .read(
                                               authControllerProvider.notifier,
                                             )
                                             .register(
-                                              username.text,
-                                              email.text,
-                                              password.text,
+                                              rawUsername,
+                                              rawEmail.toLowerCase(),
+                                              rawPassword,
                                             );
-                                        if (mounted) context.go('/login');
+                                        if (mounted) router.go('/login');
                                       },
                                 style: FilledButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(
@@ -177,7 +197,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                             const SizedBox(height: 16),
                             Center(
                               child: TextButton(
-                                onPressed: () => context.go('/login'),
+                                onPressed: () => router.go('/login'),
                                 child: const Text(
                                   "Already have an account? Login",
                                 ),
@@ -203,13 +223,78 @@ class _RegisterBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF020617), Color(0xFF0B1226), Color(0xFF111D3A)],
+          colors: [Color(0xFFEEF2FF), Color(0xFFDCE7FF), Color(0xFFEAF4FF)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -120,
+            left: -80,
+            child: _GlowingBlob(
+              size: 260,
+              colors: const [Color(0xFF7B61FF), Color(0xFF3A7AFE)],
+            ),
+          ),
+          Positioned(
+            bottom: -140,
+            right: -90,
+            child: _GlowingBlob(
+              size: 300,
+              colors: const [Color(0xFF26A69A), Color(0xFFA6F0FF)],
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.35),
+                    Colors.white.withValues(alpha: 0.15),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlowingBlob extends StatelessWidget {
+  const _GlowingBlob({required this.size, required this.colors});
+
+  final double size;
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            colors.first.withValues(alpha: 0.7),
+            colors.last.withValues(alpha: 0.1),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.first.withValues(alpha: 0.3),
+            blurRadius: 120,
+            spreadRadius: 40,
+          ),
+        ],
       ),
     );
   }

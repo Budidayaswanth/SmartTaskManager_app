@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smarttask_app/core/storage/storage_service.dart';
 import 'package:smarttask_app/features/home/task_controller.dart';
+import 'package:smarttask_app/model/task_model.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -14,15 +16,41 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int _selectedIndex = 0;
 
-  final pages = const [
-    _TaskListPage(),
-    _CompletedTasksPage(),
-    _InProgressPage(),
+  List<Widget> _buildPages() => [
+    _TaskListPage(onSummaryTap: _handleSummaryTap),
+    const _TaskListPage(
+      lockedFilter: TaskStatus.done,
+      showFilterBar: false,
+      heading: 'Completed',
+      emptyAsset: 'assets/images/onboarding_1.svg',
+    ),
+    const _TaskListPage(
+      lockedFilter: TaskStatus.inProgress,
+      showFilterBar: false,
+      heading: 'In Progress',
+      emptyAsset: 'assets/images/onboarding_2.svg',
+    ),
   ];
+
+  void _handleSummaryTap(TaskStatus status) {
+    switch (status) {
+      case TaskStatus.todo:
+        setState(() => _selectedIndex = 0);
+        break;
+      case TaskStatus.done:
+        setState(() => _selectedIndex = 1);
+        break;
+      case TaskStatus.inProgress:
+        setState(() => _selectedIndex = 2);
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final pages = _buildPages();
+
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
@@ -79,8 +107,32 @@ class _HomePageState extends State<HomePage> {
                       ),
                       IconButton.filled(
                         onPressed: () async {
+                          final router = GoRouter.of(context);
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Logout'),
+                              content: const Text(
+                                'Are you sure you want to sign out?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(ctx).pop(false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.of(ctx).pop(true),
+                                  child: const Text('Logout'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (!mounted || confirmed != true) return;
+
                           await StorageService.clear();
-                          if (mounted) context.go('/login');
+                          if (!mounted) return;
+                          router.go('/login');
                         },
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.white.withValues(alpha: 0.16),
@@ -173,11 +225,56 @@ class _HomeBackground extends StatelessWidget {
   }
 }
 
-class _TaskListPage extends ConsumerWidget {
-  const _TaskListPage();
+class _TaskListPage extends ConsumerStatefulWidget {
+  const _TaskListPage({
+    this.lockedFilter,
+    this.showFilterBar = true,
+    this.heading = 'Today\'s Focus',
+    this.emptyAsset = 'assets/images/empty_tasks.svg',
+    this.onSummaryTap,
+  });
+
+  final TaskStatus? lockedFilter;
+  final bool showFilterBar;
+  final String heading;
+  final String emptyAsset;
+  final void Function(TaskStatus status)? onSummaryTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TaskListPage> createState() => _TaskListPageState();
+}
+
+class _TaskListPageState extends ConsumerState<_TaskListPage> {
+  TaskStatus? _filter;
+
+  @override
+  void initState() {
+    super.initState();
+    _filter = widget.lockedFilter;
+  }
+
+  @override
+  void didUpdateWidget(covariant _TaskListPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.lockedFilter != oldWidget.lockedFilter) {
+      _filter = widget.lockedFilter;
+    }
+  }
+
+  void _changeFilter(TaskStatus? value) {
+    if (widget.lockedFilter != null) return;
+    setState(() => _filter = value);
+  }
+
+  void _navigateViaSummary(TaskStatus status) {
+    widget.onSummaryTap?.call(status);
+    if (widget.lockedFilter == null) {
+      setState(() => _filter = status == TaskStatus.todo ? null : status);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final asyncTasks = ref.watch(taskListProvider);
     final theme = Theme.of(context);
 
@@ -185,66 +282,117 @@ class _TaskListPage extends ConsumerWidget {
       duration: const Duration(milliseconds: 300),
       child: asyncTasks.when(
         data: (tasks) {
+          final TaskStatus? activeFilter = widget.lockedFilter ?? _filter;
+          final filtered = activeFilter == null
+              ? tasks
+              : tasks.where((task) => task.status == activeFilter).toList();
+
           if (tasks.isEmpty) {
             return _EmptyState(
               title: 'No tasks yet',
               message:
                   'Start by adding a task – keep everything organised in one sharp workspace.',
-              asset: 'assets/images/empty_tasks.png',
+              asset: widget.emptyAsset,
               actionLabel: 'Add your first task',
-              onTap: () => _showAddDialog(context, ref),
+              onTap: () => _showAddDialog(context),
             );
           }
+
+          final bool canClearFilter =
+              widget.lockedFilter == null && activeFilter != null;
+
+          if (filtered.isEmpty) {
+            return _EmptyState(
+              title: 'No ${activeFilter?.label.toLowerCase()} tasks',
+              message:
+                  'You have no tasks marked as ${activeFilter?.label.toLowerCase()}. Add one or return to all tasks.',
+              asset: widget.emptyAsset,
+              actionLabel: 'Add task',
+              onTap: () => _showAddDialog(context),
+              secondaryActionLabel: canClearFilter ? 'View all tasks' : null,
+              secondaryOnTap: canClearFilter ? () => _changeFilter(null) : null,
+            );
+          }
+
+          final todoCount = tasks
+              .where((task) => task.status == TaskStatus.todo)
+              .length;
+          final inProgressCount = tasks
+              .where((task) => task.status == TaskStatus.inProgress)
+              .length;
+          final doneCount = tasks
+              .where((task) => task.status == TaskStatus.done)
+              .length;
 
           return RefreshIndicator(
             onRefresh: () async =>
                 ref.read(taskListProvider.notifier).refresh(),
-            child: ListView.builder(
+            child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 28, 24, 120),
-              itemCount: tasks.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Today\'s Focus',
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        FilledButton.icon(
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('New task'),
-                          onPressed: () => _showAddDialog(context, ref),
-                        ),
-                      ],
+              children: [
+                if (widget.onSummaryTap != null) ...[
+                  Text(
+                    'Overview',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     ),
-                  );
-                }
-
-                final task = tasks[index - 1];
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 18),
-                  child: _TaskCard(
-                    title: task.title,
-                    description: task.description,
-                    completed: task.completed,
-                    onCompletedChanged: (value) {
-                      ref.read(taskListProvider.notifier).updateTask(task.id, {
-                        'completed': value,
-                      });
-                    },
-                    onDelete: () =>
-                        ref.read(taskListProvider.notifier).deleteTask(task.id),
                   ),
-                );
-              },
+                  const SizedBox(height: 12),
+                  _StatusSummaryRow(
+                    todo: todoCount,
+                    inProgress: inProgressCount,
+                    done: doneCount,
+                    onTap: _navigateViaSummary,
+                  ),
+                  const SizedBox(height: 24),
+                ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      widget.heading,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh',
+                      onPressed: () =>
+                          ref.read(taskListProvider.notifier).refresh(),
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
+                ),
+                if (widget.showFilterBar) ...[
+                  const SizedBox(height: 16),
+                  _StatusFilterBar(
+                    selected: activeFilter,
+                    onChanged: _changeFilter,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('New task'),
+                  onPressed: () => _showAddDialog(context),
+                ),
+                const SizedBox(height: 24),
+                ...filtered.map(
+                  (task) => Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: _TaskCard(
+                      task: task,
+                      onStatusChanged: (status) => ref
+                          .read(taskListProvider.notifier)
+                          .changeStatus(task.id, status),
+                      onDelete: () => ref
+                          .read(taskListProvider.notifier)
+                          .deleteTask(task.id),
+                    ),
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -254,72 +402,244 @@ class _TaskListPage extends ConsumerWidget {
     );
   }
 
-  void _showAddDialog(BuildContext context, WidgetRef ref) {
+  void _showAddDialog(BuildContext context) {
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    var selectedStatus = widget.lockedFilter ?? TaskStatus.todo;
 
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Add task',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 16),
-              CustomScrollView(
-                shrinkWrap: true,
-                slivers: [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Column(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Add task',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: const InputDecoration(labelText: 'Title'),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: descCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                      ),
+                      minLines: 2,
+                      maxLines: 4,
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<TaskStatus>(
+                      initialValue: selectedStatus,
+                      decoration: const InputDecoration(labelText: 'Status'),
+                      items: TaskStatus.values
+                          .map(
+                            (status) => DropdownMenuItem<TaskStatus>(
+                              value: status,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    status == TaskStatus.done
+                                        ? Icons.check_circle
+                                        : status == TaskStatus.inProgress
+                                        ? Icons.timelapse
+                                        : Icons.play_circle_outline,
+                                    color: status.accent,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(status.label),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setModalState(() => selectedStatus = value);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
                       children: [
-                        TextField(
-                          controller: titleCtrl,
-                          decoration: const InputDecoration(labelText: 'Title'),
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: descCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Description',
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            child: const Text('Cancel'),
                           ),
-                          minLines: 2,
-                          maxLines: 4,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () async {
+                              final title = titleCtrl.text.trim();
+                              if (title.isEmpty) return;
+                              await ref
+                                  .read(taskListProvider.notifier)
+                                  .addTask(
+                                    title,
+                                    description: descCtrl.text.trim(),
+                                    status: selectedStatus,
+                                  );
+                              if (context.mounted) Navigator.of(ctx).pop();
+                            },
+                            child: const Text('Add task'),
+                          ),
                         ),
                       ],
                     ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskCard extends StatelessWidget {
+  const _TaskCard({
+    required this.task,
+    required this.onStatusChanged,
+    required this.onDelete,
+  });
+
+  final TaskModel task;
+  final ValueChanged<TaskStatus> onStatusChanged;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = task.status.accent;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () {},
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: LinearGradient(
+              colors: [
+                accent.withValues(alpha: 0.12),
+                Colors.white.withValues(alpha: 0.95),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            border: Border.all(color: accent.withValues(alpha: 0.25)),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.18),
+                blurRadius: 28,
+                offset: const Offset(0, 16),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _StatusBadge(status: task.status),
+                  const Spacer(),
+                  PopupMenuButton<TaskStatus>(
+                    icon: const Icon(Icons.more_vert_rounded),
+                    tooltip: 'Change status',
+                    onSelected: onStatusChanged,
+                    itemBuilder: (context) => TaskStatus.values
+                        .map(
+                          (status) => PopupMenuItem<TaskStatus>(
+                            value: status,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  status == TaskStatus.done
+                                      ? Icons.check_circle
+                                      : status == TaskStatus.inProgress
+                                      ? Icons.timelapse
+                                      : Icons.play_circle_outline,
+                                  color: status.accent,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 12),
+                                Text(status.label),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  IconButton(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    color: theme.colorScheme.error,
+                    tooltip: 'Delete task',
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
+              Text(
+                task.title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  decoration: task.status == TaskStatus.done
+                      ? TextDecoration.lineThrough
+                      : TextDecoration.none,
+                ),
+              ),
+              if (task.description.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  task.description,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: const Text('Cancel'),
+                  Transform.scale(
+                    scale: 1.1,
+                    child: Checkbox(
+                      value: task.status == TaskStatus.done,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      onChanged: (v) => onStatusChanged(
+                        (v ?? false) ? TaskStatus.done : TaskStatus.todo,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () async {
-                        final title = titleCtrl.text.trim();
-                        if (title.isEmpty) return;
-                        await ref
-                            .read(taskListProvider.notifier)
-                            .addTask(title, description: descCtrl.text.trim());
-                        if (context.mounted) Navigator.of(ctx).pop();
-                      },
-                      child: const Text('Add task'),
+                  const SizedBox(width: 10),
+                  Text(
+                    task.status == TaskStatus.done
+                        ? 'Mark as not completed'
+                        : 'Mark as completed',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -332,101 +652,204 @@ class _TaskListPage extends ConsumerWidget {
   }
 }
 
-class _TaskCard extends StatelessWidget {
-  const _TaskCard({
-    required this.title,
-    required this.description,
-    required this.completed,
-    required this.onCompletedChanged,
-    required this.onDelete,
-  });
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status});
 
-  final String title;
-  final String description;
-  final bool completed;
-  final ValueChanged<bool> onCompletedChanged;
-  final VoidCallback onDelete;
+  final TaskStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = status.accent;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            status == TaskStatus.done
+                ? Icons.check_circle
+                : status == TaskStatus.inProgress
+                ? Icons.timelapse
+                : Icons.play_circle_outline,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            status.label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusFilterBar extends StatelessWidget {
+  const _StatusFilterBar({required this.selected, required this.onChanged});
+
+  final TaskStatus? selected;
+  final ValueChanged<TaskStatus?> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          colors: completed
-              ? [const Color(0x2E1FBF75), const Color(0x0D17A38C)]
-              : [const Color(0x1F3A7AFE), Colors.white],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: completed
-              ? const Color(0x661FBF75)
-              : theme.colorScheme.primary.withValues(alpha: 0.3),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 14),
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        ChoiceChip(
+          label: const Text('All'),
+          selected: selected == null,
+          labelStyle: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+          onSelected: (_) => onChanged(null),
+        ),
+        ...TaskStatus.values.map(
+          (status) => ChoiceChip(
+            label: Text(status.label),
+            selected: selected == status,
+            labelStyle: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+            avatar: Icon(
+              status == TaskStatus.done
+                  ? Icons.check_circle
+                  : status == TaskStatus.inProgress
+                  ? Icons.timelapse
+                  : Icons.play_circle_outline,
+              size: 18,
+              color: status.accent,
+            ),
+            selectedColor: status.accent.withValues(alpha: 0.18),
+            backgroundColor: theme.colorScheme.surface,
+            side: BorderSide(color: status.accent.withValues(alpha: 0.4)),
+            onSelected: (_) => onChanged(status),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusSummaryRow extends StatelessWidget {
+  const _StatusSummaryRow({
+    required this.todo,
+    required this.inProgress,
+    required this.done,
+    required this.onTap,
+  });
+
+  final int todo;
+  final int inProgress;
+  final int done;
+  final void Function(TaskStatus status) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        _StatusSummaryCard(
+          status: TaskStatus.todo,
+          label: 'To Do',
+          count: todo,
+          icon: Icons.playlist_add_check_circle_outlined,
+          onTap: () => onTap(TaskStatus.todo),
+        ),
+        _StatusSummaryCard(
+          status: TaskStatus.inProgress,
+          label: 'In Progress',
+          count: inProgress,
+          icon: Icons.timelapse,
+          onTap: () => onTap(TaskStatus.inProgress),
+        ),
+        _StatusSummaryCard(
+          status: TaskStatus.done,
+          label: 'Completed',
+          count: done,
+          icon: Icons.verified_rounded,
+          onTap: () => onTap(TaskStatus.done),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusSummaryCard extends StatelessWidget {
+  const _StatusSummaryCard({
+    required this.status,
+    required this.label,
+    required this.count,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final TaskStatus status;
+  final String label;
+  final int count;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = status.accent;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        width: 170,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            colors: [
+              color.withValues(alpha: 0.18),
+              Colors.white.withValues(alpha: 0.92),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.18),
+              blurRadius: 28,
+              offset: const Offset(0, 16),
+            ),
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Transform.scale(
-                  scale: 1.15,
-                  child: Checkbox(
-                    value: completed,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    onChanged: (v) => onCompletedChanged(v ?? false),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          decoration: completed
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                        ),
-                      ),
-                      if (description.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            description,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.7,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  color: theme.colorScheme.error,
-                  tooltip: 'Delete task',
-                ),
-              ],
+            Icon(icon, color: color),
+            const SizedBox(height: 16),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$count task${count == 1 ? '' : 's'}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.85),
+              ),
             ),
           ],
         ),
@@ -442,6 +865,8 @@ class _EmptyState extends StatelessWidget {
     required this.asset,
     this.onTap,
     this.actionLabel,
+    this.secondaryActionLabel,
+    this.secondaryOnTap,
   });
 
   final String title;
@@ -449,6 +874,8 @@ class _EmptyState extends StatelessWidget {
   final String asset;
   final VoidCallback? onTap;
   final String? actionLabel;
+  final String? secondaryActionLabel;
+  final VoidCallback? secondaryOnTap;
 
   @override
   Widget build(BuildContext context) {
@@ -467,7 +894,9 @@ class _EmptyState extends StatelessWidget {
                   colors: [Color(0xFF4F7CFF), Color(0xFF6F4BFF)],
                 ),
               ),
-              child: Image.asset(asset, width: 160),
+              child: asset.toLowerCase().endsWith('.svg')
+                  ? SvgPicture.asset(asset, width: 160)
+                  : Image.asset(asset, width: 160),
             ),
             const SizedBox(height: 24),
             Text(
@@ -493,6 +922,14 @@ class _EmptyState extends StatelessWidget {
                 onPressed: onTap,
               ),
             ],
+            if (secondaryActionLabel != null && secondaryOnTap != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: TextButton(
+                  onPressed: secondaryOnTap,
+                  child: Text(secondaryActionLabel!),
+                ),
+              ),
           ],
         ),
       ),
@@ -536,34 +973,6 @@ class _ErrorState extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CompletedTasksPage extends StatelessWidget {
-  const _CompletedTasksPage();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _EmptyState(
-      title: 'Celebrate wins',
-      message:
-          'Completed tasks will appear here to give your team a visual sense of progress.',
-      asset: 'assets/images/onboarding_1.png',
-    );
-  }
-}
-
-class _InProgressPage extends StatelessWidget {
-  const _InProgressPage();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _EmptyState(
-      title: 'Stay in flow',
-      message:
-          'Track ongoing work and keep priorities aligned. Tasks marked in-progress will surface here.',
-      asset: 'assets/images/onboarding_2.png',
     );
   }
 }

@@ -20,6 +20,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     final isLoading = ref.watch(authControllerProvider);
     final theme = Theme.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
 
     return Scaffold(
       body: Stack(
@@ -140,30 +142,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 onPressed: isLoading
                                     ? null
                                     : () async {
+                                        final username = user.text.trim();
+                                        final password = pass.text;
+                                        if (username.isEmpty ||
+                                            password.trim().isEmpty) {
+                                          messenger.showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Please enter both username and password.',
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
                                         String? error;
                                         try {
                                           final success = await ref
                                               .read(
                                                 authControllerProvider.notifier,
                                               )
-                                              .login(
-                                                user.text.trim(),
-                                                pass.text.trim(),
-                                              );
+                                              .login(username, password);
                                           if (!mounted) return;
                                           if (success) {
-                                            context.go('/home');
+                                            router.go('/home');
                                           } else {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
+                                            messenger.showSnackBar(
                                               const SnackBar(
                                                 content: Text(
                                                   'We couldn’t find an account for those details. Let’s create one!',
                                                 ),
                                               ),
                                             );
-                                            context.go('/register');
+                                            router.go('/register');
                                           }
                                           return;
                                         } on DioException catch (e) {
@@ -177,9 +187,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                           error = e.toString();
                                         }
                                         if (error != null && mounted) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
+                                          messenger.showSnackBar(
                                             SnackBar(content: Text(error)),
                                           );
                                         }
@@ -189,7 +197,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             const SizedBox(height: 12),
                             Center(
                               child: TextButton(
-                                onPressed: () => context.go('/register'),
+                                onPressed: () => router.go('/register'),
                                 child: const Text("Create an account"),
                               ),
                             ),

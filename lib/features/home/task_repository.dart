@@ -9,17 +9,29 @@ class TaskRepository {
   final Dio _dio = DioClient.create();
 
   /// Get all tasks
-  Future<List<TaskModel>> getTasks() async {
-    final res = await _dio.get(ApiConfig.tasks);
+  Future<List<TaskModel>> getTasks({TaskStatus? status}) async {
+    final res = await _dio.get(
+      ApiConfig.tasks,
+      queryParameters: status != null ? {'status': status.apiValue} : null,
+    );
     final list = _extractListPayload(res.data);
     return list.map((item) => TaskModel.fromJson(_ensureMap(item))).toList();
   }
 
   /// Create a new task
-  Future<TaskModel> createTask(String title, {String? description}) async {
+  Future<TaskModel> createTask(
+    String title, {
+    String? description,
+    TaskStatus status = TaskStatus.todo,
+  }) async {
     final res = await _dio.post(
       ApiConfig.tasks,
-      data: {'title': title, 'description': description ?? ''},
+      data: {
+        'title': title,
+        'description': description ?? '',
+        'status': status.apiValue,
+        'completed': status == TaskStatus.done,
+      },
     );
     final map = _extractMapPayload(res.data);
     return TaskModel.fromJson(map);
@@ -27,7 +39,13 @@ class TaskRepository {
 
   /// Update an existing task
   Future<TaskModel> updateTask(String id, Map<String, dynamic> updates) async {
-    final res = await _dio.put('${ApiConfig.tasks}/$id', data: updates);
+    final payload = Map<String, dynamic>.from(updates);
+    if (payload['status'] is TaskStatus) {
+      final status = payload.remove('status') as TaskStatus;
+      payload['status'] = status.apiValue;
+      payload['completed'] = status == TaskStatus.done;
+    }
+    final res = await _dio.put('${ApiConfig.tasks}/$id', data: payload);
     final map = _extractMapPayload(res.data);
     return TaskModel.fromJson(map);
   }

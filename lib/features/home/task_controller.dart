@@ -31,10 +31,14 @@ class TaskListNotifier extends AsyncNotifier<List<TaskModel>> {
   }
 
   /// ✅ Create a new task
-  Future<void> addTask(String title, {String? description}) async {
+  Future<void> addTask(
+    String title, {
+    String? description,
+    TaskStatus status = TaskStatus.todo,
+  }) async {
     state = const AsyncValue.loading();
     try {
-      await _repo.createTask(title, description: description);
+      await _repo.createTask(title, description: description, status: status);
       final list = await _repo.getTasks();
       state = AsyncValue.data(list);
     } catch (e, st) {
@@ -64,5 +68,9 @@ class TaskListNotifier extends AsyncNotifier<List<TaskModel>> {
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
+  }
+
+  Future<void> changeStatus(String id, TaskStatus status) async {
+    await updateTask(id, {'status': status});
   }
 }
