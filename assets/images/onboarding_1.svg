@@ -1,0 +1,36 @@
+<!--?xml version="1.0" encoding="UTF-8"?-->
+<svg width="1200" height="800" viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+  <title>Onboarding 1</title>
+  <defs>
+    <linearGradient id="bg1" x1="0" x2="1">
+      <stop offset="0" stop-color="#ECFFEF"></stop>
+      <stop offset="1" stop-color="#E6FFF8"></stop>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg1)"></rect>
+  <!-- hero card -->
+  <g transform="translate(120,120)">
+    <rect width="960" height="560" rx="36" fill="white" opacity="0.98"></rect>
+    <g transform="translate(48,48)">
+      <text x="0" y="64" font-size="48" font-family="Inter, Arial" fill="#0B6A3A">Stay focused. Ship faster.</text>
+      <text x="0" y="120" font-size="20" font-family="Inter, Arial" fill="#546B5A">SmartTask helps you manage tasks, deadlines and collaborate with your team.</text>
+
+      <!-- stylized task list -->
+      <g transform="translate(0,180)">
+        <rect x="0" y="0" width="380" height="220" rx="18" fill="#F6FFF8"></rect>
+        <g transform="translate(20,18)" fill="#CDECD2">
+          <rect x="0" y="0" width="320" height="20" rx="10"></rect>
+          <rect x="0" y="36" width="260" height="20" rx="10"></rect>
+          <rect x="0" y="72" width="180" height="20" rx="10"></rect>
+        </g>
+        <!-- illustration: person checking tasks -->
+        <g transform="translate(420, -20)">
+          <circle cx="120" cy="80" r="80" fill="#1DB954" opacity="0.12"></circle>
+          <path d="M40 180 q80 -120 160 0" fill="#DFFAEF"></path>
+          <circle cx="120" cy="60" r="36" fill="#1DB954"></circle>
+          <rect x="90" y="120" width="60" height="100" rx="16" fill="#fff" stroke="#E6FFE9"></rect>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,26 @@
+<!--?xml version="1.0" encoding="UTF-8"?-->
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Add Task</title>
+  <defs>
+    <linearGradient id="g1" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#1DB954"></stop>
+      <stop offset="1" stop-color="#14A76C"></stop>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="64" fill="url(#g1)"></rect>
+  <!-- checklist card -->
+  <g transform="translate(88,120)">
+    <rect x="0" y="0" width="336" height="272" rx="20" fill="white" opacity="0.95"></rect>
+    <!-- header -->
+    <rect x="0" y="0" width="336" height="56" rx="12" fill="#F6FBF8"></rect>
+    <!-- lines -->
+    <g transform="translate(24,80)" fill="#E6E6E6">
+      <rect x="0" y="0" width="220" height="14" rx="7"></rect>
+      <rect x="0" y="30" width="280" height="14" rx="7"></rect>
+      <rect x="0" y="60" width="180" height="14" rx="7"></rect>
+    </g>
+    <!-- plus button -->
+    <circle cx="286" cy="216" r="26" fill="#1DB954"></circle>
+    <path d="M278 216h16M286 208v16" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+  </g>
+</svg>

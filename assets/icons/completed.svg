@@ -1,0 +1,16 @@
+<!--?xml version="1.0" encoding="UTF-8"?-->
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <title>Completed</title>
+  <defs>
+    <linearGradient id="g2" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#27AE60"></stop>
+      <stop offset="1" stop-color="#1DB954"></stop>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="#F6FFF8"></rect>
+  <circle cx="256" cy="220" r="120" fill="url(#g2)"></circle>
+  <path d="M200 230 L240 270 L320 190" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"></path>
+  <!-- subtle badge -->
+  <rect x="156" y="340" width="200" height="60" rx="12" fill="#EAF9F0"></rect>
+  <text x="256" y="382" font-family="Inter, Arial, sans-serif" font-size="20" text-anchor="middle" fill="#0B6A3A">Task Completed</text>
+</svg>

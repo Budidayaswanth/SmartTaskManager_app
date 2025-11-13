@@ -1,0 +1,25 @@
+<!--?xml version="1.0" encoding="UTF-8"?-->
+<svg width="900" height="700" viewBox="0 0 900 700" xmlns="http://www.w3.org/2000/svg">
+  <title>Empty Tasks Illustration</title>
+  <rect width="900" height="700" fill="#F8FFF9"></rect>
+  <g transform="translate(120,80)">
+    <rect width="660" height="540" rx="36" fill="white"></rect>
+    <g transform="translate(60,60)">
+      <text x="0" y="40" font-size="36" font-family="Inter, Arial" fill="#2E7D4D">No tasks yet</text>
+      <text x="0" y="80" font-size="18" font-family="Inter, Arial" fill="#7A9B87">Create your first task and stay productive.</text>
+
+      <!-- empty box illustration -->
+      <g transform="translate(200,140)">
+        <rect x="0" y="0" width="260" height="180" rx="20" fill="#F6FFF8"></rect>
+        <path d="M36 100 q60 -80 120 0" fill="#EAF9F0"></path>
+        <circle cx="120" cy="60" r="40" fill="#1DB954"></circle>
+        <path d="M104 60 L118 74 L144 48" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"></path>
+      </g>
+
+      <g transform="translate(0,340)">
+        <rect x="0" y="0" width="320" height="40" rx="12" fill="#EAF9F0"></rect>
+        <text x="160" y="28" font-size="16" text-anchor="middle" fill="#1B5E33">Add your first task</text>
+      </g>
+    </g>
+  </g>
+</svg>
